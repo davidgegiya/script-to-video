@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "project_id": "new-project",
+  "episode_id": "episode-001",
+  "screenplay": null,
+  "profile": {
+    "video_provider": "fal",
+    "motion": {
+      "endpoint": "minimax/h3-max-turbo/image-to-video",
+      "resolution": "768P"
+    },
+    "talking": {
+      "endpoint": "minimax/h3-max/lip-sync/image-to-video",
+      "resolution": "768P"
+    },
+    "tts": {
+      "backend": null,
+      "primary_model": null,
+      "voice_design_model": null,
+      "base_url": null,
+      "cloud_tts": null,
+      "persistent_single_worker": null
+    },
+    "export": {
+      "width": null,
+      "height": null,
+      "fps": 24,
+      "subtitles": false,
+      "video_codec": "h264",
+      "audio_codec": "aac"
+    }
+  },
+  "budget": {
+    "limit_usd": null,
+    "scope_and_authorization": null
+  },
+  "voice_cast": [],
+  "lines": [],
+  "shots": [],
+  "timeline": [],
+  "master_audio": null,
+  "picture_approval": null,
+  "review": {
+    "technical": "pending",
+    "editorial": "pending",
+    "user": "pending"
+  }
+}
