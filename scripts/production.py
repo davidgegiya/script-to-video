@@ -11,6 +11,7 @@ import sys
 from fractions import Fraction
 
 
+MAX_VIDEO_SECONDS = 180
 DEFAULT_ENDPOINTS = {
     'motion': 'minimax/h3-max-turbo/image-to-video',
     'talking': 'minimax/h3-max/lip-sync/image-to-video',
@@ -137,9 +138,11 @@ def check_manifest(manifest, base, stage='plan', verify_files=False):
             if positive_int(width) and positive_int(height) and Fraction(width, height) != aspect:
                 errors.append('profile.export dimensions do not match the declared aspect_ratio')
     try:
-        if not math.isfinite(float(Fraction(str(export.get('fps'))))) or Fraction(str(export.get('fps'))) <= 0:
+        fps = Fraction(str(export.get('fps')))
+        if not math.isfinite(float(fps)) or fps <= 0:
             raise ValueError()
-    except (ValueError, TypeError, ZeroDivisionError):
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError):
+        fps = None
         errors.append('profile.export.fps must be a positive finite number or fraction')
     if not isinstance(export.get('subtitles'), bool):
         errors.append('profile.export.subtitles must be boolean')
@@ -206,6 +209,8 @@ def check_manifest(manifest, base, stage='plan', verify_files=False):
             count = source.get('frames_at_timeline_fps') if isinstance(source, dict) else None
             if positive_int(count) and positive_int(frames) and isinstance(trim, int) and trim + frames > count:
                 errors.append(f'timeline[{index}]: selected range exceeds conformed source frames')
+        if fps is not None and cursor > MAX_VIDEO_SECONDS * fps:
+            errors.append(f'Timeline exceeds the {MAX_VIDEO_SECONDS}-second limit')
     basis = picture_basis(manifest) if isinstance(manifest.get('shots'), list) and all(isinstance(s, dict) for s in manifest['shots']) else {}
     if verify_files or stage == 'lipsync':
         errors.extend(asset_errors(basis, base))
@@ -291,8 +296,12 @@ def verify_export(args):
         errors.append('Subtitle stream exists but subtitles were not requested')
     if 'mp4' not in data.get('format', {}).get('format_name', '').split(','):
         errors.append('Expected MP4 container')
-    expected_seconds = args.frames / float(expected_fps)
+    expected_seconds = args.frames / expected_fps
     actual_seconds = float(data.get('format', {}).get('duration', 0))
+    if not math.isfinite(actual_seconds) or actual_seconds <= 0:
+        errors.append('Cannot verify MP4 duration')
+    elif actual_seconds > MAX_VIDEO_SECONDS or expected_seconds > MAX_VIDEO_SECONDS:
+        errors.append(f'Export exceeds the {MAX_VIDEO_SECONDS}-second limit')
     if abs(actual_seconds - expected_seconds) > max(0.1, 1 / float(expected_fps)):
         errors.append('Container duration differs from expected timeline')
     decoded = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-v', 'error', '-xerror',

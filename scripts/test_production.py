@@ -53,6 +53,17 @@ class ProductionChecks(unittest.TestCase):
     def test_valid_plan(self):
         self.assertEqual(p.check_manifest(self.manifest, self.base, verify_files=True)[0], [])
 
+    def test_timeline_limit_includes_last_frame_at_project_fps(self):
+        for fps, max_frames in [(24, 4320), ('30000/1001', 5394)]:
+            with self.subTest(fps=fps):
+                self.manifest['profile']['export']['fps'] = fps
+                last = self.manifest['timeline'][-1]
+                last['frames'] = max_frames - last['start_frame']
+                self.assertEqual(p.check_manifest(self.manifest, self.base)[0], [])
+                last['frames'] += 1
+                errors, _ = p.check_manifest(self.manifest, self.base)
+                self.assertTrue(any('180-second limit' in error for error in errors), errors)
+
     def test_declared_aspect_ratio_matches_the_export_canvas(self):
         export = self.manifest['profile']['export']
         export.update(width=768, height=1344, aspect_ratio='9:16')
@@ -167,6 +178,23 @@ class ExportChecks(unittest.TestCase):
         result = p.verify_export(self.args())
         self.assertTrue(result['ok'], result['errors'])
         self.assertTrue(result['full_decode_succeeded'])
+
+    def test_three_minutes_allowed_but_extra_audio_rejected(self):
+        for audio_seconds in ('180', '180.05'):
+            with self.subTest(audio_seconds=audio_seconds):
+                target = self.base / f'audio-{audio_seconds}.mp4'
+                subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin',
+                                '-f', 'lavfi', '-i', 'color=s=64x96:r=24:d=180',
+                                '-f', 'lavfi', '-i', f'anullsrc=r=8000:cl=mono:d={audio_seconds}',
+                                '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac',
+                                str(target)], check=True)
+                result = p.verify_export(self.args(video=str(target), frames=4320))
+                if audio_seconds == '180':
+                    self.assertTrue(result['ok'], result['errors'])
+                else:
+                    self.assertFalse(result['ok'])
+                    self.assertTrue(any('180-second limit' in error for error in result['errors']),
+                                    result['errors'])
 
     def test_wrong_format_and_frames_fail(self):
         result = p.verify_export(self.args(width=96, fps='30', frames=30))
